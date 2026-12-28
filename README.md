@@ -31,6 +31,7 @@ Click **Prototype guide** at the bottom left. It lists every flow, with the numb
 | Emma Clarke, hotel staff | Raise allotment and costs, not lower them. Change release periods, stop and reopen sales |
 | Daniel Moss, hotel staff | Allotment, release periods and sales. No costs |
 | Sofia Grant, hotel staff | Costs only |
+| Oliver Shaw, hotel staff | Allotment only |
 
 Changes are kept in your browser and show up in the Activity log. Nobody else sees them. Today is always Tuesday 2 February 2027.
 
@@ -41,9 +42,8 @@ The prototype needed an answer for these, so what it does is a proposal:
 - **Saving hotel details:** a bar with Save changes and Discard appears after an edit, and leaving the page asks first.
 - **Deleting a hotel:** asks for confirmation.
 - **Confirmation messages** after saving.
-- **Editing a room type:** click its name to open the same form as New room type.
-- **Allotment for the whole hotel:** the number is given to each room type.
-- **Room types with no allotment yet:** nights show 0 until rooms are added.
+- **Several room types at once:** the Room types field only appears when the change is opened from the Prototype guide.
+- **Search a place:** finds a few made-up places. It isn't connected to Google Maps.
 - **Settings**, the app menu and the entity menu don't open anything.
 
 Resort rates, rate codes and markups are left out until the requirements are defined.
@@ -55,7 +55,7 @@ Resort rates, rate codes and markups are left out until the requirements are def
 | `index.html` | The page |
 | `css/styles.css` | Colours, type and layout |
 | `js/data.js` | Sample hotels, people and log, and date helpers |
-| `js/store.js` | Rules: Draft and Ready, costs, availability, log |
+| `js/store.js` | Rules: statuses, costs, availability, log |
 | `js/parts.js` | Shared pieces: buttons, fields, tags, date picker |
 | `js/hotels.js` | Hotels, Details, Room types and their windows |
 | `js/calendars.js` | Costs and Availability |

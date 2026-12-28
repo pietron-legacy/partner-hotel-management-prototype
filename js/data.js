@@ -47,10 +47,29 @@ window.PHM = {};
     emma: { name: 'Emma Clarke', label: 'emma.clarke@alderbridge.example', email: 'emma.clarke@alderbridge.example', role: 'Alder Bridge Hotel', hotel: 'alder', can: ['raiseAllot', 'raiseCosts', 'baseCosts', 'release', 'stop'], note: 'May raise allotment and costs, not lower them.' },
     daniel: { name: 'Daniel Moss', label: 'daniel.moss@alderbridge.example', email: 'daniel.moss@alderbridge.example', role: 'Alder Bridge Hotel', hotel: 'alder', can: ['raiseAllot', 'lowerAllot', 'release', 'stop'], note: 'Allotment, release periods and sales. No costs.' },
     sofia: { name: 'Sofia Grant', label: 'sofia.grant@alderbridge.example', email: 'sofia.grant@alderbridge.example', role: 'Alder Bridge Hotel', hotel: 'alder', can: ['raiseCosts', 'lowerCosts', 'baseCosts'], note: 'Costs only.' },
+    oliver: { name: 'Oliver Shaw', label: 'oliver.shaw@alderbridge.example', email: 'oliver.shaw@alderbridge.example', role: 'Alder Bridge Hotel', hotel: 'alder', can: ['raiseAllot', 'lowerAllot'], note: 'Allotment only.' },
   };
 
   P.COUNTRIES = { 'United Kingdom': 'GBP', Ireland: 'EUR', France: 'EUR', Germany: 'EUR', Netherlands: 'EUR', Belgium: 'EUR', Spain: 'EUR', Italy: 'EUR', Denmark: 'DKK', 'United States': 'USD' };
+  P.ZONES = ['Europe/London', 'Europe/Dublin', 'Europe/Paris', 'Europe/Berlin', 'Europe/Amsterdam', 'Europe/Brussels', 'Europe/Madrid', 'Europe/Rome', 'Europe/Copenhagen', 'America/New_York'];
   P.CURRENCIES = { GBP: ['£', 'Pound sterling'], EUR: ['€', 'Euro'], DKK: ['kr ', 'Danish krone'], USD: ['$', 'US dollar'] };
+
+  /* ---------- made-up places, standing in for the Google Maps search ---------- */
+  const place = (name, address, city, postcode, country, tz, lat, lng, gid) => ({ name, address, city, postcode, country, tz, lat, lng, gid });
+  const UK = 'United Kingdom', LON = 'Europe/London';
+  P.PLACES = [
+    place('Alder Bridge Hotel', 'Bridge Road, Alderton ZZ1 1AA, UK', 'Alderton', 'ZZ1 1AA', UK, LON, '52.1000', '-1.1000', 'SAMPLE-PLACE-ALDER-01'),
+    place('Quayside Hotel', 'Quay Street, Kingsmere ZZ2 1AA, UK', 'Kingsmere', 'ZZ2 1AA', UK, LON, '52.2000', '-1.2000', 'SAMPLE-PLACE-QUAYS-02'),
+    place('Northcourt House', 'North Road, Fernwick ZZ3 1AA, UK', 'Fernwick', 'ZZ3 1AA', UK, LON, '52.3000', '-1.3000', 'SAMPLE-PLACE-NORTH-03'),
+    place('Larchwood Park Hotel', 'Larchwood Lane, Larchwood ZZ4 1AB, UK', 'Larchwood', 'ZZ4 1AB', UK, LON, '52.4000', '-1.4000', 'SAMPLE-PLACE-LARCH-04'),
+    place('Larchwood Park', 'Park Road, Kingsmere ZZ2 4AA, UK', 'Kingsmere', 'ZZ2 4AA', UK, LON, '52.2100', '-1.2100', 'SAMPLE-PLACE-LPARK-05'),
+    place('Larchwood Park Nature Reserve', 'Mill Lane, Fernwick ZZ3 7AA, UK', 'Fernwick', 'ZZ3 7AA', UK, LON, '52.3100', '-1.3100', 'SAMPLE-PLACE-LRESV-06'),
+    place('Riverside Lodge', 'Mill Road, Eastmere ZZ5 1AA, UK', 'Eastmere', 'ZZ5 1AA', UK, LON, '52.5000', '-1.5000', 'SAMPLE-PLACE-RIVER-07'),
+    place('Stonefield Hall', 'Hall Road, Stonely ZZ6 1AA, UK', 'Stonely', 'ZZ6 1AA', UK, LON, '52.6000', '-1.6000', 'SAMPLE-PLACE-STONE-08'),
+    place('Meadow View Hotel', 'Meadow Road, Alderton ZZ1 5AA, UK', 'Alderton', 'ZZ1 5AA', UK, LON, '52.1100', '-1.1100', 'SAMPLE-PLACE-MEADO-09'),
+    place('Harbour Light Hotel', 'Havnevej 1, 0001 Strandby Sample, Denmark', 'Strandby Sample', '0001', 'Denmark', 'Europe/Copenhagen', '56.0000', '11.0000', 'SAMPLE-PLACE-HARBO-10'),
+    place('Lindenhof Sample Hotel', 'Lindenweg 1, 00001 Musterstadt, Germany', 'Musterstadt', '00001', 'Germany', 'Europe/Berlin', '51.0000', '10.0000', 'SAMPLE-PLACE-LINDE-11'),
+  ];
 
   /* ---------- seasonal patterns behind the calendars ---------- */
   function suite(m, d, we) {
@@ -70,16 +89,7 @@ window.PHM = {};
     const c = Math.round((v / 190) * room.seedBase / 5) * 5;
     return c === room.seedBase ? null : c;
   };
-  const AVR = [[12, 0], [8, -0.1], [10, 0.05], [6, -0.15], [8, 0.1], [4, 0.15], [2, -0.1], [3, 0]];
-  P.seedAllot = (room, s) => {
-    if (room.allot == null) return null;
-    if (room.seed === 0) {
-      const p = D.parts(s);
-      if (p.y === 2027 && p.m === 2 && p.d >= 26 && p.d <= 29) return room.allot + 2;
-      if (p.y === 2027 && p.m === 1 && p.d >= 22 && p.d <= 25) return room.allot - 2;
-    }
-    return room.allot;
-  };
+  const AVR = [[10, 0], [8, -0.1], [10, 0.05], [6, -0.15], [8, 0.1], [4, 0.15], [2, -0.1], [3, 0]];
   P.seedBooked = (room, s) => {
     if (room.seed == null || room.allot == null) return 0;
     const r = room.seed, a = AVR[r][0], k = AVR[r][1], { m, d } = D.parts(s), we = weekend(s);
@@ -96,41 +106,43 @@ window.PHM = {};
 
   /* ---------- hotels ---------- */
   let n = 0;
-  const room = (name, code, g, a, c, age, o) => Object.assign({ id: 'r' + ++n, name, code, minG: g[0], maxG: g[1], minA: a ? a[0] : null, maxA: a ? a[1] : null, maxC: c, age, base: 2, status: 'draft', cost: null, costs: {}, av: {}, packages: [] }, o || {});
+  const room = (name, code, g, a, c, age, o) => Object.assign({ id: 'r' + ++n, name, code, minG: g[0], maxG: g[1], minA: a ? a[0] : null, maxA: a ? a[1] : null, maxC: c, age, base: 2, status: 'draft', cost: null, costs: {}, av: {}, allot: null }, o || {});
   const cost = (r, a, c) => ({ cost: { room: r, adult: a || 0, child: c || 0 }, seedBase: r });
   const nights = (a, b, v) => Object.fromEntries(D.range(a, b).map((s) => [s, Object.assign({}, v)]));
 
+  /* A hotel whose address comes from its place. */
+  const at = (i, o) => { const p = P.PLACES[i]; return Object.assign({ name: p.name, address: p.address, city: p.city, postcode: p.postcode, country: p.country, tz: p.tz, lat: p.lat, lng: p.lng, gid: p.gid, cur: P.COUNTRIES[p.country] }, o); };
   P.seedHotels = () => {
     n = 0;
     const R = { status: 'ready' };
     const generic = (list, seeds) => list.map((x, i) => room(x[0], x[1], [1, x[2]], [1, Math.min(2, x[2])], x[3] || 0, 17, Object.assign({}, R, cost(x[4], 0, x[3] ? 5 : 0), { seed: seeds[i % seeds.length], allot: AVR[seeds[i % seeds.length]][0] })));
     return [
-      { id: 'alder', name: 'Alder Bridge Hotel', pid: 'ABH', fid: 'FZH-20391', street: 'Bridge Road', city: 'Alderton', postcode: 'ZZ1 1AA', country: 'United Kingdom', lat: '52.1000', lng: '-1.1000', res: 'reservations@alderbridge.example', fin: 'accounts@alderbridge.example', release: 7, cur: 'GBP', status: 'ready', packages: ['Theme park short break', 'Spring explorer'],
+      at(0, { id: 'alder', pid: 'ABH', fid: 'FZH-20391', res: 'reservations@alderbridge.example', fin: 'accounts@alderbridge.example', release: 7, cur: 'GBP', status: 'ready',
         rooms: [
-          room('Classic double', 'CDB', [1, 2], [1, 2], 0, 17, Object.assign({}, R, cost(130), { seed: 0, allot: 12, packages: ['Theme park short break'], av: nights('2027-02-26', '2027-03-04', { a: 12 }) })),
+          room('Classic double', 'CDB', [1, 2], [1, 2], 0, 17, Object.assign({}, R, cost(130), { seed: 0, allot: 10, av: Object.assign(nights('2027-03-20', '2027-03-21', { a: 12 }), nights('2027-03-26', '2027-03-29', { rel: 14 })) })),
           room('Classic twin', 'CTW', [1, 2], [1, 2], 0, 17, Object.assign({}, R, cost(130), { seed: 1, allot: 8 })),
           room('Superior double', 'SDB', [1, 2], [1, 2], 0, 17, Object.assign({}, R, cost(140), { seed: 2, allot: 10 })),
           room('Superior twin', 'STW', [1, 2], [1, 2], 0, 17, Object.assign({}, R, cost(140), { seed: 3, allot: 6 })),
-          room('Family room', 'FAM', [2, 4], [1, 2], 2, 11, Object.assign({}, R, cost(150, 0, 5), { seed: 4, allot: 8, packages: ['Theme park short break', 'Spring explorer'], av: { '2027-02-06': { rel: 3 }, '2027-03-13': { rel: 3 } } })),
+          room('Family room', 'FAM', [2, 4], [1, 2], 2, 11, Object.assign({}, R, cost(150, 0, 5), { seed: 4, allot: 8, av: { '2027-02-06': { rel: 3 }, '2027-03-13': { rel: 3 } } })),
           room('Family suite', 'FSU', [2, 5], [1, 3], 3, 11, Object.assign({}, R, cost(190, 12, 5), { seed: 5, allot: 4, av: { '2027-02-06': { rel: 3 } }, costs: { '2027-02-27': { room: 200 } } })),
           room('Accessible double', 'ACC', [1, 2], [1, 2], 0, 17, Object.assign({}, R, cost(130), { seed: 6, allot: 2 })),
           room('Junior suite', 'JSU', [1, 3], [1, 3], 0, 17, Object.assign({}, R, cost(175, 10, 0), { seed: 7, allot: 3, av: nights('2027-02-22', '2027-02-26', { stop: true }) })),
-        ] },
-      { id: 'quayside', name: 'Quayside Hotel', pid: 'QSH', fid: 'FZH-20397', street: 'Quay Street', city: 'Kingsmere', postcode: 'ZZ2 1AA', country: 'United Kingdom', lat: '52.2000', lng: '-1.2000', res: 'reservations@quayside.example', fin: '', release: 5, cur: 'GBP', status: 'ready', packages: [],
-        rooms: generic([['Classic double', 'CLD', 2, 0, 145], ['Superior double', 'SUD', 2, 0, 165], ['Superior twin', 'SUT', 2, 0, 165], ['Deluxe double', 'DLX', 2, 0, 185], ['Family room', 'FAM', 4, 2, 195], ['Loft suite', 'LOF', 3, 1, 240]], [2, 1, 3, 4, 5, 7]) },
-      { id: 'northcourt', name: 'Northcourt House', pid: 'NCH', fid: 'FZH-20402', street: 'North Road', city: 'Fernwick', postcode: 'ZZ3 1AA', country: 'United Kingdom', lat: '52.3000', lng: '-1.3000', res: 'bookings@northcourt.example', fin: 'finance@northcourt.example', release: 14, cur: 'GBP', status: 'ready', packages: [],
-        rooms: generic([['Standard double', 'STD', 2, 0, 150], ['Standard twin', 'STW', 2, 0, 150], ['Garden double', 'GDB', 2, 0, 170], ['Garden twin', 'GTW', 2, 0, 170], ['River double', 'RDB', 2, 0, 190], ['River twin', 'RTW', 2, 0, 190], ['Family room', 'FAM', 4, 2, 205], ['Tower room', 'MAN', 2, 0, 230], ['Tower suite', 'MSU', 3, 1, 290], ['Accessible double', 'ACC', 2, 0, 150]], [0, 1, 2, 3, 2, 1, 4, 5, 7, 6]) },
-      { id: 'larchwood', name: 'Larchwood Park Hotel', pid: 'LPH', fid: 'FZH-20418', street: 'Larchwood Lane, Little Fernwick', city: 'Larchwood', postcode: 'ZZ4 1AB', country: 'United Kingdom', lat: '52.4000', lng: '-1.4000', res: '', fin: 'accounts@larchwoodpark.example', release: 7, cur: 'GBP', status: 'draft', packages: [],
+        ] }),
+      at(1, { id: 'quayside', pid: 'QSH', fid: 'FZH-20397', res: 'reservations@quayside.example', fin: '', release: 5, cur: 'GBP', status: 'ready',
+        rooms: generic([['Classic double', 'CLD', 2, 0, 145], ['Superior double', 'SUD', 2, 0, 165], ['Superior twin', 'SUT', 2, 0, 165], ['Deluxe double', 'DLX', 2, 0, 185], ['Family room', 'FAM', 4, 2, 195], ['Loft suite', 'LOF', 3, 1, 240]], [2, 1, 3, 4, 5, 7]) }),
+      at(2, { id: 'northcourt', pid: 'NCH', fid: 'FZH-20402', res: 'bookings@northcourt.example', fin: 'finance@northcourt.example', release: 14, cur: 'GBP', status: 'archived',
+        rooms: generic([['Standard double', 'STD', 2, 0, 150], ['Standard twin', 'STW', 2, 0, 150], ['Garden double', 'GDB', 2, 0, 170], ['Garden twin', 'GTW', 2, 0, 170], ['River double', 'RDB', 2, 0, 190], ['River twin', 'RTW', 2, 0, 190], ['Family room', 'FAM', 4, 2, 205], ['Tower room', 'MAN', 2, 0, 230], ['Tower suite', 'MSU', 3, 1, 290], ['Accessible double', 'ACC', 2, 0, 150]], [0, 1, 2, 3, 2, 1, 4, 5, 7, 6]) }),
+      at(3, { id: 'larchwood', pid: 'LPH', fid: 'FZH-20418', res: '', fin: 'accounts@larchwoodpark.example', release: 7, cur: 'GBP', status: 'draft',
         rooms: [
           room('Double classic', 'DBL', [1, 2], [1, 2], 0, 17, Object.assign({}, cost(130), { allot: 10 })),
           room('Twin classic', 'TWN', [1, 2], [1, 2], 0, 17, { allot: 8 }),
           room('Family room', 'FAM', [2, 4], [1, 2], 2, 11, Object.assign({}, cost(150, 0, 5), { allot: 6 })),
           room('Family suite', 'FSU', [null, 5], null, 3, 11, Object.assign({}, cost(190, 10, 5), { allot: 3 })),
-        ] },
-      { id: 'riverside', name: 'Riverside Lodge', pid: 'RSL', fid: 'FZH-20421', street: '', city: 'Eastmere', postcode: '', country: 'United Kingdom', lat: '', lng: '', res: 'stay@riverside.example', fin: '', release: 7, cur: 'GBP', status: 'draft', packages: [],
+        ] }),
+      { id: 'riverside', name: 'Riverside Lodge', pid: 'RSL', fid: 'FZH-20421', address: '', city: 'Eastmere', postcode: '', country: '', lat: '', lng: '', gid: '', tz: '', res: 'stay@riverside.example', fin: '', release: 7, cur: 'GBP', status: 'draft',
         rooms: generic([['Classic double', 'CDB', 2, 0, 135], ['Classic twin', 'CTW', 2, 0, 135], ['River double', 'RDB', 2, 0, 160], ['Family room', 'FAM', 4, 2, 175], ['Studio', 'STU', 3, 1, 190]], [0]).map((r) => (delete r.seed, r)) },
-      { id: 'stonefield', name: 'Stonefield Hall', pid: 'SFH', fid: 'FZH-20425', street: 'Hall Road', city: 'Stonely', postcode: 'ZZ6 1AA', country: 'United Kingdom', lat: '52.6000', lng: '-1.6000', res: 'reservations@stonefield.example', fin: 'accounts@stonefield.example', release: 7, cur: 'GBP', status: 'draft', packages: [],
-        rooms: generic([['Classic double', 'CDB', 2, 0, 160], ['Classic twin', 'CTW', 2, 0, 160], ['Pavilion double', 'PAV', 2, 0, 195], ['Family room', 'FAM', 4, 2, 210]], [2]).map((r) => (delete r.seed, r)) },
+      at(7, { id: 'stonefield', pid: 'SFH', fid: 'FZH-20425', res: 'reservations@stonefield.example', fin: 'accounts@stonefield.example', release: 7, cur: 'GBP', status: 'draft',
+        rooms: generic([['Classic double', 'CDB', 2, 0, 160], ['Classic twin', 'CTW', 2, 0, 160], ['Pavilion double', 'PAV', 2, 0, 195], ['Family room', 'FAM', 4, 2, 210]], [2]).map((r) => (delete r.seed, r)) }),
     ];
   };
 
@@ -141,9 +153,10 @@ window.PHM = {};
     let sid = 0;
     const S = (day, user, hotel, list) => { sid++; list.forEach(([time, scope, nt, lines]) => L.push({ id: 'l' + (L.length + 1), ts: day + 'T' + time, user, hotelId: hotel, hotel: N[hotel], scope, nights: nt, lines, sid: 's' + sid })); };
     const R = D.range, ALL = 'all', NO = null;
-    S('2027-02-01', DM, 'alder', [['10:22', 'Superior double', R('2027-02-26', '2027-02-27'), [['Allotment', '6 rooms', '10 rooms']]], ['10:20', 'Whole hotel', R('2027-02-27', '2027-02-28'), [['Sales', 'Stopped', 'On sale']]]]);
-    S('2027-01-28', DM, 'alder', [['16:05', 'Whole hotel', R('2027-02-27', '2027-02-28'), [['Sales', 'On sale', 'Stopped']]], ['15:41', 'Superior double', R('2027-02-26', '2027-02-27'), [['Allotment', '10 rooms', '6 rooms'], ['7 rooms already booked']]]]);
-    S('2027-01-28', A, 'larchwood', [['11:20', 'Hotel details', ALL, [['Release period', '5 days', '7 days']]]]);
+    S('2027-02-01', DM, 'alder', [['10:22', 'Superior double', R('2027-02-26', '2027-02-27'), [['Allotment', '6 rooms', '10 rooms']]], ['10:20', 'Classic double', R('2027-02-27', '2027-02-28'), [['Sales', 'Stopped', 'On sale']]]]);
+    S('2027-01-28', DM, 'alder', [['16:05', 'Classic double', R('2027-02-27', '2027-02-28'), [['Sales', 'On sale', 'Stopped']]], ['15:41', 'Superior double', R('2027-02-26', '2027-02-27'), [['Allotment', '10 rooms', '6 rooms'], ['7 rooms already booked']]]]);
+    S('2027-01-28', A, 'larchwood', [['11:20', 'Hotel details', ALL, [['Release period', '5 days', '7 days']]], ['11:14', 'Hotel details', NO, [['Finance email', 'finance@larchwoodpark.example', 'accounts@larchwoodpark.example']]],
+      ['11:09', 'Hotel details', NO, [['Address', 'Larchwood Park, Larchwood ZZ4 1AA, UK', 'Larchwood Lane, Larchwood ZZ4 1AB, UK'], ['Postcode', 'ZZ4 1AA', 'ZZ4 1AB']]], ['11:02', 'Family suite', ALL, [['Base cost per night', '£185.00', '£190.00']]]]);
     S('2027-01-28', F, 'alder', [['09:12', 'Family room', ['2027-03-13'], [['Release period', '7 days', '3 days']]]]);
     S('2027-01-27', SG, 'alder', [['17:48', 'Family suite', ['2027-02-27'], [['Room cost per night', '£20.00', '£200.00']]], ['17:34', 'Family suite', ['2027-02-27'], [['Room cost per night', '£200.00', '£20.00']]]]);
     S('2027-01-27', A, 'stonefield', [
@@ -153,8 +166,8 @@ window.PHM = {};
       ['09:40', 'Classic double', R('2027-07-24', '2027-08-31'), [['Allotment', '10 rooms', '12 rooms']]], ['09:38', 'Classic double', R('2027-04-01', '2027-07-23'), [['Allotment', '8 rooms', '10 rooms']]], ['09:36', 'Classic double', R('2027-03-01', '2027-03-31'), [['Allotment', '8 rooms', '6 rooms']]],
       ['09:34', 'Classic double', ALL, [['Base cost per night', '£155.00', '£160.00']]], ['09:31', 'Classic double', NO, [['', '', 'Room type created']]]]);
     S('2027-01-26', PS, 'stonefield', [['14:52', 'Classic double', ALL, [['Base cost per night', '£150.00', '£155.00']]], ['14:41', 'Classic twin', ALL, [['Base cost per night', '£150.00', '£155.00']]], ['14:33', 'Pavilion double', ALL, [['Base cost per night', '£180.00', '£185.00']]], ['14:25', 'Family room', ALL, [['Extra child per night', '£4.00', '£5.00']]], ['14:18', 'Family room', ALL, [['Extra adult per night', '£8.00', '£10.00']]], ['14:10', 'Family room', ALL, [['Base cost per night', '£200.00', '£210.00']]]]);
-    S('2027-01-26', A, 'larchwood', [['09:20', 'Hotel details', NO, [['Finance email', 'office@larchwoodpark.example', 'accounts@larchwoodpark.example']]], ['09:11', 'Hotel details', NO, [['Address', 'Larchwood Lane', 'Larchwood Lane, Little Fernwick']]], ['09:05', 'Hotel details', NO, [['Address', 'ZZ4 1AA', 'ZZ4 1AB']]]]);
-    S('2027-01-20', DM, 'alder', [['09:50', 'Classic double', R('2027-02-26', '2027-03-04'), [['Allotment', '10 rooms', '12 rooms']]]]);
+    S('2027-01-26', A, 'larchwood', [['09:20', 'Hotel details', NO, [['Provider ID', 'Empty', 'LPH']]], ['09:05', 'Hotel details', NO, [['Name', 'Larchwood Park', 'Larchwood Park Hotel']]]]);
+    S('2027-01-20', DM, 'alder', [['09:50', 'Superior twin', R('2027-02-26', '2027-03-04'), [['Allotment', '4 rooms', '6 rooms']]]]);
     S('2027-01-18', DM, 'alder', [['12:15', 'Junior suite', R('2027-02-22', '2027-02-26'), [['Sales', 'On sale', 'Stopped']]]]);
     S('2027-01-12', SG, 'alder', [['10:26', 'Family suite', ALL, [['Base cost per night', '£185.00', '£190.00'], ['Extra adult per night', '£10.00', '£12.00']]]]);
     /* Older, generated history so search, filters and paging have something to work on. */
