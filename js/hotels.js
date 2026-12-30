@@ -11,7 +11,7 @@
     return `<div class="page-head"><h1 class="grow">Hotels</h1>${P.btn('Add hotel', 'newHotel', 'primary')}</div>
     <p class="meta">The partner hotels you manage and their status.</p>
     <div class="card"><div class="toolbar"><div class="pick">${P.select('hf', 'hotelFilter', 'Show', [['', 'All hotels'], ['green', 'Ready'], ['grey', 'Draft'], ['yellow', 'Needs something'], ['outline', 'Archived']], f, 'sq tall')}</div>${P.search('hq', 'hotelSearch', 'Search by name or city', u.hq)}<div class="pager">${list.length ? '1 – ' + list.length : 0} of ${S.db.hotels.length}</div></div>
-    <div class="table-wrap"><table><thead><tr><th>Hotel</th><th>City</th><th>Room types</th><th>Release period</th><th>Currency</th><th>Status</th></tr></thead><tbody>${list.map((h) => `<tr class="click" data-act="openHotel" data-id="${h.id}"><td><a href="#/hotels/${h.id}/details" style="color:inherit;text-decoration:none">${e(h.name)}</a></td><td>${e(h.city) || '–'}</td><td>${h.rooms.length}</td><td>${P.plural(h.release, 'day')}</td><td>${h.cur || '–'}</td><td>${P.tag(P.hotelTag(h))}</td></tr>`).join('')}</tbody></table>${list.length ? '' : '<div class="empty">No hotels match. Change the search or show all hotels.</div>'}</div></div>`;
+    <div class="table-wrap"><table><thead><tr><th>Hotel</th><th>City</th><th>Room types</th><th>Default release period</th><th>Currency</th><th>Status</th></tr></thead><tbody>${list.map((h) => `<tr class="click" data-act="openHotel" data-id="${h.id}"><td><a href="#/hotels/${h.id}/details" style="color:inherit;text-decoration:none">${e(h.name)}</a></td><td>${e(h.city) || '–'}</td><td>${h.rooms.length}</td><td>${P.plural(h.release, 'day')}</td><td>${h.cur || '–'}</td><td>${P.tag(P.hotelTag(h))}</td></tr>`).join('')}</tbody></table>${list.length ? '' : '<div class="empty">No hotels match. Change the search or show all hotels.</div>'}</div></div>`;
   };
 
   /* ---------- hotel page frame ---------- */
@@ -31,7 +31,7 @@
     lat: ['Latitude', 'The north to south position of the hotel on the map.'], lng: ['Longitude', 'The east to west position of the hotel on the map.'], tz: ['Time zone', 'The local time zone of the hotel.'],
     name: ['Name', 'The name of the hotel, shown in booking emails.', 'Enter a name'], pid: ['Provider ID', 'The hotel’s own reference, shown in booking emails.', 'Enter a reference'], fid: ['Fever ID', 'The identifier of the hotel in Fever Zone.'],
     res: ['Reservations email', 'Receives every booking, change and cancellation. Needed to set the hotel to Ready.', 'Enter an email address'], fin: ['Finance email', 'The contact address for bills and payments.', 'Enter an email address'],
-    release: ['Release period', 'Days before arrival when unsold rooms return to the hotel.', '', 'days'], cur: ['Currency', 'The currency used for every cost of the hotel.'],
+    release: ['Default release period', 'Days before arrival when unsold rooms return to the hotel.'], cur: ['Currency', 'The currency used for every cost of the hotel.'],
   };
   const GROUPS = [
     ['Address', 'The location of the hotel, taken from Google Maps.', ['place', 'address', 'city', 'postcode', 'country', 'gid', 'lat', 'lng', 'tz']],
@@ -54,7 +54,8 @@
     if (k === 'place') return placeField(d);
     if (FROM_PLACE.includes(k) || k === 'fid') return `<label class="field sq ro"><span class="sr">${f[0]}</span><input id="${id}" readonly value="${e(v)}"></label>${er[k] ? P.errMsg(er[k]) : ''}`;
     if (k === 'tz' || k === 'cur') return `<label class="field sq ${er[k] ? 'err' : ''}${v ? '' : ' unset'}"><span class="sr">${f[0]}</span><select id="${id}" data-ch="form" data-k="${k}">${[['', k === 'tz' ? 'Select a time zone' : 'Select a currency']].concat(k === 'tz' ? P.ZONES.map((z) => [z, z]) : Object.entries(P.CURRENCIES).map(([a, b]) => [a, a + ' · ' + b[1]])).map(([a, t]) => `<option value="${a}"${a === v ? ' selected' : ''}>${t}</option>`).join('')}</select><span class="chev">${P.icon('down', 16)}</span></label>${er[k] ? P.errMsg(er[k]) : ''}`;
-    return `<label class="field sq ${er[k] ? 'err' : ''}"><span class="sr">${f[0]}</span><input id="${id}" data-in="form" data-k="${k}" autocomplete="off" value="${e(v)}" placeholder="${f[2] || ''}"${k === 'name' ? ' maxlength="200" aria-required="true"' : ''}${er[k] ? ' aria-invalid="true"' : ''}>${f[3] ? `<span class="fix">${String(v) === '1' ? 'day' : f[3]}</span>` : ''}</label>${er[k] ? P.errMsg(er[k]) : ''}`;
+    if (k === 'release') return P.stepper({ id, on: 'form', k, label: f[0], value: v, min: 0, max: 365, unit: ['day', 'days'], err: er[k] }) + (er[k] ? P.errMsg(er[k]) : '');
+    return `<label class="field sq ${er[k] ? 'err' : ''}"><span class="sr">${f[0]}</span><input id="${id}" data-in="form" data-k="${k}" autocomplete="off" value="${e(v)}" placeholder="${f[2] || ''}"${k === 'name' ? ' maxlength="200" aria-required="true"' : ''}${er[k] ? ' aria-invalid="true"' : ''}></label>${er[k] ? P.errMsg(er[k]) : ''}`;
   };
   P.checkHotel = (d) => {
     const er = {};
@@ -77,7 +78,7 @@
     const sum = h.status === 'ready' ? 'This hotel is set to Ready and can be added to packages.' : h.status === 'archived' ? 'This hotel is archived and is no longer sold.' : todo.length ? `To set this hotel to Ready, ${P.and(todo)}.` : 'This hotel has everything it needs to be set to Ready.';
     let n = 0;
     const sect = (t, p, rows) => `<section class="sect"><div class="intro"><h2>${++n} · ${t}</h2><p>${p}</p></div><div class="rows">${rows}</div></section>`;
-    let out = P.note(sum) + GROUPS.map(([t, p, ks]) => sect(t, p, ks.map((k) => `<div class="row"><div><b>${title(k)}</b><small>${F[k][1]}</small></div><div>${control(k, d, er)}</div></div>`).join(''))).join('');
+    let out = P.note(sum) + GROUPS.map(([t, p, ks]) => sect(t, p, (t === 'Address' ? ['place', 'address', 'city', 'postcode', 'country', 'lat', 'lng', 'gid', 'tz'] : ks).map((k) => `<div class="row"><div><b>${title(k)}</b><small>${F[k][1]}</small></div><div>${control(k, d, er)}</div></div>`).join(''))).join('');
     if (h.status === 'draft') out += sect('Delete hotel', 'Permanently removes a hotel set to Draft.', `<div class="row act"><div><b>Delete this hotel</b><small>Removes the hotel and its room types from Partner Hotel Management.</small></div>${P.btn('Delete hotel', 'askDelete', 'danger')}</div>`);
     if (P.formDirty(h)) out += `<div class="savebar"><span>You have unsaved changes</span>${P.btn('Discard', 'formDiscard', 'tertiary')}${P.btn('Save changes', 'formSave', 'primary')}</div>`;
     return out;
@@ -87,7 +88,7 @@
   /* ---------- H17a Details, read-only for hotel staff ---------- */
   P.tabDetailsStaff = (h) => {
     const g = [['Hotel', 'The name and reference of your hotel.', [['Name', 'The name of your hotel, shown in booking emails.', h.name], ['Provider ID', 'The reference you use for your hotel, shown in booking emails.', h.pid]]], ['Address', 'The location of your hotel.', [['Address', 'The full address of your hotel.', h.address], ['Country', 'The country where your hotel is located. It sets the currency.', h.country], ['Time zone', 'The local time zone of your hotel.', h.tz]]],
-      ['Emails', 'The email addresses used to contact your hotel.', [['Reservations email', 'Receives every booking, change and cancellation.', h.res], ['Finance email', 'The contact address for bills and payments.', h.fin]]], ['Contract', 'The conditions agreed in the contract with the operator.', [['Release period', 'Days before arrival when unsold rooms return to the hotel.', P.plural(h.release, 'day')], ['Currency', 'The currency used for every cost of your hotel.', h.cur && h.cur + ' · ' + P.CURRENCIES[h.cur][1]]]]];
+      ['Emails', 'The email addresses used to contact your hotel.', [['Reservations email', 'Receives every booking, change and cancellation.', h.res], ['Finance email', 'The contact address for bills and payments.', h.fin]]], ['Contract', 'The conditions agreed in the contract with the operator.', [['Default release period', 'Days before arrival when unsold rooms return to the hotel.', P.plural(h.release, 'day')], ['Currency', 'The currency used for every cost of your hotel.', h.cur && h.cur + ' · ' + P.CURRENCIES[h.cur][1]]]]];
     return P.note('You can’t change the hotel details.') + g.map(([t, p, r]) => `<section class="sect"><div class="intro"><h2>${t}</h2><p>${p}</p></div><div class="rows">${r.map(([a, b, v]) => `<div class="row"><div><b>${a}</b><small>${b}</small></div><div style="overflow-wrap:anywhere">${e(v) || '–'}</div></div>`).join('')}</div></section>`).join('');
   };
 
@@ -114,7 +115,8 @@
     /* H5 */
     room() {
       const m = S.ui.modal, d = m.d, er = m.err || {}, r = m.room, locked = r && r.status !== 'draft';
-      const t = (k, unit) => `<label class="field sq ${er[k] ? 'err' : ''} ${k === 'code' && locked ? 'ro' : ''}"><span class="sr">${k}</span><input id="m-${k}" data-in="roomForm" data-k="${k}" autocomplete="off" ${unit ? 'inputmode="numeric"' : ''} value="${e(d[k])}"${k === 'code' && locked ? ' readonly' : ''}${er[k] ? ' aria-invalid="true"' : ''}>${unit ? `<span class="fix">${String(d[k]) === '1' ? unit[0] : unit[1]}</span>` : ''}</label>${er[k] ? P.errMsg(er[k]) : ''}`;
+      const N = { minG: 'Least guests', maxG: 'Most guests', minA: 'Least adults', maxA: 'Most adults', maxC: 'Most children', age: 'Oldest child', base: 'Base guests' };
+      const t = (k, unit) => (unit ? P.stepper({ id: 'm-' + k, on: 'roomForm', k, label: N[k], value: d[k], min: k === 'maxC' || k === 'age' ? 0 : 1, max: k === 'age' ? 17 : 99, unit, err: er[k] }) : `<label class="field sq ${er[k] ? 'err' : ''} ${k === 'code' && locked ? 'ro' : ''}"><span class="sr">${k}</span><input id="m-${k}" data-in="roomForm" data-k="${k}" autocomplete="off" value="${e(d[k])}"${k === 'code' && locked ? ' readonly' : ''}${er[k] ? ' aria-invalid="true"' : ''}></label>`) + (er[k] ? P.errMsg(er[k]) : '');
       const G = ['guest', 'guests'], A = ['adult', 'adults'];
       const grp = (n, h, p, x) => `<div class="grp"><div><h2>${n} · ${h}</h2><p>${p}</p></div><div class="fgrid">${x}</div></div>`;
       return modal(r ? 'Edit room type' : 'New room type', `<div class="in-body"><p class="meta">This form ${r ? 'changes a room type of' : 'adds a room type to'} the hotel. Fields with * are required.</p>
@@ -129,7 +131,7 @@
       const h = P.hotel(S.ui.modal.id), all = h.rooms.length, rd = h.rooms.filter((r) => r.status === 'ready').length, n = P.hotelNeeds(h).filter((x) => !x[1]).length;
       const row = (ok, t, s, link, act) => `<div class="checkrow"><div><b>${t}</b><small>${e(s)}</small></div>${ok ? '' : P.btn(link, act[0], 'link', { data: { f: act[1] || '' } })}${P.tag(ok ? ['Done', 'green'] : ['Missing', 'yellow'])}</div>`;
       return modal('Can’t set to Ready yet', `<div class="in-body" style="gap:4px"><p>${e(h.name)} needs ${P.plural(n, 'more thing')} before it can be set to Ready.</p>
-      ${row(P.addressOk(h), 'Address', h.address || F.address[1], 'Add address', ['goField', 'place'])}${row(!!h.tz, 'Time zone', h.tz || F.tz[1], 'Select time zone', ['goField', 'tz'])}${row(!!h.cur, 'Release period and currency', P.plural(h.release, 'day') + (h.cur ? ', ' + h.cur : ''), 'Select currency', ['goField', 'cur'])}${row(!!h.res, 'Reservations email', h.res || 'Receives every booking, change and cancellation.', 'Add email', ['goField', 'res'])}${row(rd > 0, 'A room type set to Ready', !all ? 'No room types yet.' : rd ? P.plural(rd, 'room type') + ' set to Ready.' : P.plural(all, 'room type') + (h.rooms.every((r) => r.status === 'draft') ? (all === 1 ? ', set to Draft.' : ', all set to Draft.') : ', none set to Ready.'), 'Go to Room types', ['goRooms'])}</div><footer>${P.btn('Close', 'closeModal', 'primary', { cls: 'lg' })}</footer>`, true);
+      ${row(P.addressOk(h), 'Address', h.address || F.address[1], 'Add address', ['goField', 'place'])}${row(!!h.tz, 'Time zone', h.tz || F.tz[1], 'Select time zone', ['goField', 'tz'])}${row(!!h.cur, 'Default release period and currency', P.plural(h.release, 'day') + (h.cur ? ', ' + h.cur : ''), 'Select currency', ['goField', 'cur'])}${row(!!h.res, 'Reservations email', h.res || 'Receives every booking, change and cancellation.', 'Add email', ['goField', 'res'])}${row(rd > 0, 'A room type set to Ready', !all ? 'No room types yet.' : rd ? P.plural(rd, 'room type') + ' set to Ready.' : P.plural(all, 'room type') + (h.rooms.every((r) => r.status === 'draft') ? (all === 1 ? ', set to Draft.' : ', all set to Draft.') : ', none set to Ready.'), 'Go to Room types', ['goRooms'])}</div><footer>${P.btn('Close', 'closeModal', 'primary', { cls: 'lg' })}</footer>`, true);
     },
     /* H15c, and the same for a room type */
     archive() {
@@ -142,7 +144,7 @@
     },
     leave() { return modal('Leave without saving?', `<div class="in-body"><p>Your changes to the hotel’s details aren’t saved yet.</p></div><footer>${P.btn('Stay here', 'closeModal', 'tertiary', { cls: 'lg' })}${P.btn('Leave', 'leaveForm', 'primary', { cls: 'lg' })}</footer>`, true); },
   };
-  P.roomDraft = (r) => { const g = (v) => (v == null ? '' : String(v)); return r ? { code: r.code, name: r.name, minG: g(r.minG), maxG: g(r.maxG), minA: g(r.minA), maxA: g(r.maxA), maxC: r.maxC ? g(r.maxC) : '', age: g(r.age), base: g(r.base) } : { code: '', name: '', minG: '', maxG: '', minA: '', maxA: '', maxC: '', age: '17', base: '2' }; };
+  P.roomDraft = (r) => { const g = (v) => (v == null ? '' : String(v)); return r ? { code: r.code, name: r.name, minG: g(r.minG), maxG: g(r.maxG), minA: g(r.minA), maxA: g(r.maxA), maxC: g(r.maxC), age: g(r.age), base: g(r.base) } : { code: '', name: '', minG: '1', maxG: '2', minA: '1', maxA: '2', maxC: '0', age: '17', base: '2' }; };
   P.codeClash = (h, d, room) => h.rooms.find((r) => r !== room && r.code.toLowerCase() === d.code.trim().toLowerCase());
   P.checkRoom = (h, d, room) => {
     const er = {}, n = {};

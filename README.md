@@ -42,7 +42,9 @@ The prototype needed an answer for these, so what it does is a proposal:
 - **Saving hotel details:** a bar with Save changes and Discard appears after an edit, and leaving the page asks first.
 - **Deleting a hotel:** asks for confirmation.
 - **Confirmation messages** after saving.
-- **Several room types at once:** the Room types field only appears when the change is opened from the Prototype guide.
+- **New room types** start with 1 to 2 guests and adults.
+- **Set one value** starts from the highest base allotment when the ticked room types have different ones.
+- **Release period in the Year view** uses the same colours as in the two-month view.
 - **Search a place:** finds a few made-up places. It isn't connected to Google Maps.
 - **Settings**, the app menu and the entity menu don't open anything.
 
@@ -63,4 +65,4 @@ Resort rates, rate codes and markups are left out until the requirements are def
 | `js/guide.js` | The Prototype guide |
 | `js/app.js` | Pages, clicks and keyboard |
 
-The Montserrat font is included under the SIL Open Font License (`fonts/LICENSE.txt`).
+The Montserrat and Roboto Mono fonts are included under the SIL Open Font License (`fonts/LICENSE.txt`).

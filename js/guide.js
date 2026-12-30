@@ -3,17 +3,18 @@
   'use strict';
   const S = P.S, D = P.D, e = P.esc;
   const as = (u) => { if (S.user !== u) { S.user = u; S.sid = 'live' + Date.now(); } S.ui = {}; };
-  const at = (hash) => { P.save(); if (location.hash === hash) P.render(); else location.hash = hash; window.scrollTo(0, 0); };
+  const at = (hash) => { P.save(); if (location.hash === hash) P.render(); else { S.ui.keepView = true; location.hash = hash; } window.scrollTo(0, 0); };
   const cal = (id, kind, roomName, o, nights, range, typed) => {
-    const h = P.hotel(id), c = P.cal(h, kind), r = h.rooms.find((x) => x.name === roomName); if (r) c.room = r.id; Object.assign(c, o || {});
+    const h = P.hotel(id), c = P.cal(h, kind), l = h.rooms.filter((x) => [].concat(roomName).includes(x.name)).map((x) => x.id); if (l.length) c.room = l[0]; c.multi = l.length > 1 ? l : null; Object.assign(c, o || {});
     if (nights) P.setNights(h, c, nights, range); if (typed) Object.keys(typed).forEach((k) => { c.d[k] = typed[k]; c.t[k] = true; }); return { h, c };
   };
   const F = (d) => '2027-02-' + String(d).padStart(2, '0'), M = (d) => '2027-03-' + String(d).padStart(2, '0');
   const bur = '#/hotels/alder/', woo = '#/hotels/larchwood/';
 
+  const FAM2 = ['Family room', 'Family suite'], SUP3 = ['Superior double', 'Superior twin', 'Family room'];
   const show = (id, kind, name, o, nights, range, typed) => { const x = cal(id, kind, name, o, nights, range, typed); at('#/hotels/' + id + '/' + kind); return x; };
   const refused = (id, kind, name, nights, typed) => { const { h, c } = cal(id, kind, name, {}, nights, null, typed); c.err = (kind === 'costs' ? P.costPerm : P.allotPerm)(h, c).out; at('#/hotels/' + id + '/' + kind); };
-  const session = (hotel, day) => { const x = P.sessions(P.queryLog(P.logUi())).find((y) => y.items[0].hotelId === hotel && y.day === day); if (x) P.act.logOpen({ key: x.key }); };
+  const session = (user, day) => { const x = P.sessions(P.queryLog(P.logUi())).find((y) => y.user.startsWith(user) && y.day === day); if (x) P.act.logOpen({ key: x.key }); };
   const op = (f) => () => { as('operator'); f(); }, by = (u, f) => () => { as(u); f(); };
 
   P.FLOWS = [
@@ -32,16 +33,22 @@
       ['Click two nights, get the range', 'The same as in Availability. H7b', op(() => show('larchwood', 'costs', 'Family suite', {}, [M(8), M(21)])), 'larchwood'],
       ['Change a range, leave some days out', 'Turn weekdays off, or click a night to skip it. H7c', op(() => { const r = P.newRange(M(8), M(21), D.WD.map((_, i) => i !== 4 && i !== 5)); show('larchwood', 'costs', 'Family suite', {}, P.rangeNights(r), r, { room: '180.00' }); }), 'larchwood'],
       ['Change the base cost', 'Nights with their own cost keep it. H7a', op(() => { show('larchwood', 'costs', 'Family suite'); P.act.baseEdit(); }), 'larchwood'],
+      ['Change several room types at once', 'Tick them in the list. The fields show the range. H7d', op(() => show('larchwood', 'costs', FAM2, {}, [F(19), F(20)])), 'larchwood'],
+      ['Include a room type with no cost yet', 'Twin classic gets its first cost for those nights. H7e', op(() => show('larchwood', 'costs', ['Twin classic'].concat(FAM2), {}, [F(19), F(20)])), 'larchwood'],
+      ['Change several base costs at once', 'Leave a field alone to keep each value. H7f', op(() => { show('larchwood', 'costs', ['Twin classic'].concat(FAM2)); P.act.baseEdit(); }), 'larchwood'],
       ['See a whole year of costs', 'Drag for a long range, or click a month’s name to open it. H6a', op(() => show('larchwood', 'costs', 'Family suite', { zoom: 'year' })), 'larchwood'],
     ]],
     ['Availability', [
-      ['See rooms, allotment and release period', 'All in one calendar. H8', op(() => show('alder', 'availability', 'Classic double')), 'alder'],
+      ['See the rooms left each night', 'With the allotment beside them. H8', op(() => show('alder', 'availability', 'Classic double')), 'alder'],
+      ['See the release period of each night', 'Click the Release period box. H8d', op(() => show('alder', 'availability', 'Classic double', { view: 'release' })), 'alder'],
       ['Change the base allotment', 'Nights with their own allotment keep it. H8c', op(() => { show('alder', 'availability', 'Classic double'); P.act.baseEdit(); }), 'alder'],
+      ['Change several base allotments at once', 'Click Set one value. H8e', op(() => { show('alder', 'availability', SUP3); P.act.baseEdit(); }), 'alder'],
       ['Set fewer rooms than are booked', 'A warning, but it can be saved. H9', op(() => show('alder', 'availability', 'Superior double', {}, [F(26), F(27)], null, { a: '6' })), 'alder'],
-      ['Change one night’s release period', 'The bar turns days into dates. H9a', op(() => show('alder', 'availability', 'Family room', {}, [M(20)], null, { rel: '3' })), 'alder'],
+      ['Change one night’s release period', 'The bar turns days into dates. H9a', op(() => show('alder', 'availability', 'Family room', { view: 'release' }, [M(20)], null, { rel: '3' })), 'alder'],
       ['Click two nights, get the range', 'Hover over the offer to preview it. H9b', op(() => show('alder', 'availability', 'Superior double', {}, [M(5), M(27)])), 'alder'],
       ['Change every Friday and Saturday', 'March to June, in one go. H9c', op(() => { const r = P.newRange('2027-03-01', '2027-06-30', D.WD.map((_, i) => i === 4 || i === 5)); show('alder', 'availability', 'Superior double', {}, P.rangeNights(r), r, { a: '12' }); }), 'alder'],
-      ['Change several room types at once', 'Choose them in the Room types field. H9d', op(() => { const l = P.hotel('alder').rooms.filter((r) => ['Superior double', 'Superior twin', 'Family room'].includes(r.name)).map((r) => r.id); show('alder', 'availability', 'Superior double', { multi: l }, [F(26), F(27)], null, { a: '8' }); }), 'alder'],
+      ['Change several room types at once', 'Tick them in the list. H9d', op(() => show('alder', 'availability', SUP3, {}, [F(26), F(27)])), 'alder'],
+      ['Change nights with different values', 'The range shows until you set one value. H9e', op(() => { const r = P.newRange(M(19), M(28)); show('alder', 'availability', 'Classic double', {}, P.rangeNights(r), r); }), 'alder'],
       ['Stop selling a room type', 'Two nights selected: click Stop selling. H10', op(() => show('alder', 'availability', 'Classic double', {}, [F(27), F(28)])), 'alder'],
       ['Sell stopped nights again', 'Junior suite, 22 to 26 February. H10a', op(() => show('alder', 'availability', 'Junior suite', {}, D.range(F(22), F(26)), P.newRange(F(22), F(26)))), 'alder'],
       ['See a whole year of availability', 'Drag across months for a long range. H8b', op(() => show('alder', 'availability', 'Superior double', { zoom: 'year' })), 'alder'],
@@ -57,10 +64,12 @@
     ]],
     ['Activity log', [
       ['Changes grouped by session', 'One row for each session. H16', op(() => at('#/log'))],
-      ['What changed in a session', 'Click a session to open the panel. H16c', op(() => { at('#/log'); session('larchwood', '2027-01-28'); })],
+      ['What changed in a session', 'Two hotels in one session. Open goes to the page. H16c', op(() => { at('#/log'); session('amelia', '2027-01-28'); })],
+      ['Costs and availability of one room type', 'Each change says which nights it affects. H16f', op(() => { at('#/log'); session('priya', '2027-01-26'); })],
+      ['Values filled in for the first time', 'They show Empty before. H16g', op(() => { at('#/log'); session('amelia', '2027-01-26'); })],
       ['Every change on its own', 'With each user’s email. H16d', op(() => { P.logUi().view = 'every'; at('#/log'); })],
       ['What happened on given nights', '26 to 28 February at Alder Bridge. H16a, H16b', op(() => { Object.assign(P.logUi(), { hotel: 'alder', nights: [F(26), F(28)] }); at('#/log'); })],
-      ['Trace a mistake', 'Sofia typed £20 instead of £200. H16e', op(() => { Object.assign(P.logUi(), { hotel: 'alder', nights: [F(26), F(28)] }); at('#/log'); session('alder', '2027-01-27'); })],
+      ['Trace a mistake', 'Sofia typed £20 instead of £200. H16e', op(() => { Object.assign(P.logUi(), { hotel: 'alder', nights: [F(26), F(28)] }); at('#/log'); session('sofia', '2027-01-27'); })],
     ]],
   ];
   P.guide = () => {

@@ -13,12 +13,12 @@
     if (p[0] === 'hotels' && P.hotel(p[1])) return { page: 'hotel', h: P.hotel(p[1]), tab: TABS.includes(p[2]) ? p[2] : 'details' };
     return { page: 'hotels' };
   };
-  const cur = () => { const r = P.route(); return { h: r.h, c: r.h ? P.cal(r.h, r.tab === 'costs' ? 'costs' : 'availability') : null, r: r.h && r.tab === 'costs' ? r.h.rooms.find((x) => x.id === P.cal(r.h, 'costs').room) : null }; };
+  const cur = () => { const r = P.route(); return { h: r.h, c: r.h ? P.cal(r.h, r.tab === 'costs' ? 'costs' : 'availability') : null }; };
 
   /* ---------- drawing: redraw everything, keep focus, caret and scroll ---------- */
   P.render = () => {
     const app = $('#app'), a = document.activeElement, id = a && a.id, keep = {}; let pos = null; try { pos = a && a.selectionStart; } catch (x) { pos = null; }
-    const ref = !id && a && a.dataset && a.dataset.act ? `[data-act="${a.dataset.act}"]` + ['id', 'n', 'v', 'd', 'key', 'pop', 'w', 'm', 'i', 'u'].map((k) => (a.dataset[k] != null ? `[data-${k}="${CSS.escape(a.dataset[k])}"]` : '')).join('') : '';
+    const ref = !id && a && a.dataset && a.dataset.act ? `[data-act="${a.dataset.act}"]` + ['id', 'n', 'v', 'd', 'key', 'pop', 'w', 'm', 'i', 'u', 'for', 'k'].map((k) => (a.dataset[k] != null ? `[data-${k}="${CSS.escape(a.dataset[k])}"]` : '')).join('') : '';
     document.querySelectorAll('[data-keep]').forEach((x) => (keep[x.dataset.keep] = x.scrollTop)); const g0 = $('.guide'), gs = g0 && g0.scrollTop, sc = $('.scrim'), ss = sc && sc.scrollTop;
     const r = P.route(), u = P.user(), staff = P.isStaff(), page = r.page;
     const body = page === 'hotels' ? P.pageHotels() : page === 'hotel' ? P.pageHotel(r.h, r.tab) : page === 'log' ? P.pageLog() : page === 'gone' ? '<div class="card empty">This hotel was deleted. Open the prototype guide to sign in as the operator, or to reset the sample data.</div>' : '<div class="page-head"><h1>Settings</h1></div><div class="card empty">Settings isn’t designed yet.</div>';
@@ -28,6 +28,8 @@
     ${S.ui.modal ? P.modals[S.ui.modal.t]() : ''}${S.ui.guide ? P.guide() : `<button type="button" class="guide-btn" data-act="guide">Prototype guide</button>`}`;
     document.title = (page === 'hotel' ? r.h.name : page === 'log' ? 'Activity log' : page === 'settings' ? 'Settings' : 'Hotels') + ' · Partner Hotel Management';
     document.querySelectorAll('[data-keep]').forEach((x) => (x.scrollTop = keep[x.dataset.keep] || 0)); if ($('.guide') && gs) $('.guide').scrollTop = gs; if ($('.scrim') && ss) $('.scrim').scrollTop = ss;
+    /* A tall edit bar never hides the calendar: it stays in view up to its first part, the rest is one scroll away. */
+    const bar = $('.editbar:not(.idle)'); if (bar) bar.style.bottom = Math.min(0, Math.round(innerHeight * 0.42) - bar.offsetHeight) + 'px';
     const f = id ? document.getElementById(id) : ref ? $(ref) : null; if (f) { f.focus({ preventScroll: true }); if (pos != null && f.setSelectionRange) try { f.setSelectionRange(pos, pos); } catch (x) { /* not a text field */ } }
     tip(null); if (P.afterRender) P.afterRender();
   };
@@ -74,7 +76,7 @@
     askDelete() { openModal({ t: 'del', id: cur().h.id }); },
     deleteHotel() { const h = P.hotel(S.ui.modal.id); P.log(h, 'Hotel details', null, [['', '', 'Hotel deleted']]); S.db.hotels = S.db.hotels.filter((x) => x !== h); P.save(); S.ui.modal = null; S.ui.form = null; go('#/hotels'); P.toast(h.name + ' is deleted'); },
     goField(d) { S.ui.modal = null; go('#/hotels/' + cur().h.id + '/details'); setTimeout(() => focus('f-' + d.f), 60); P.render(); },
-    addCost(d) { const { h } = cur(); P.cal(h, 'costs').room = d.id; location.hash = '#/hotels/' + h.id + '/costs'; setTimeout(() => A.baseEdit(), 60); },
+    addCost(d) { const { h } = cur(), k = P.cal(h, 'costs'); k.room = d.id; k.multi = null; k.base = null; location.hash = '#/hotels/' + h.id + '/costs'; setTimeout(() => A.baseEdit(), 60); },
     goRooms() { S.ui.modal = null; const to = '#/hotels/' + cur().h.id + '/rooms'; if (location.hash === to) P.render(); else location.hash = to; },
 
     newRoom() { const { h } = cur(); openModal({ t: 'room', id: h.id, d: P.roomDraft() }); },
@@ -91,7 +93,14 @@
     deleteRoom() { const m = S.ui.modal, h = P.hotel(m.id), r = m.room; if (r.status !== 'draft') return; P.log(h, r.name, null, [['', '', 'Room type deleted']]); h.rooms = h.rooms.filter((x) => x.id !== r.id); P.save(); S.ui.modal = null; P.render(); P.toast(r.name + ' is deleted'); },
 
     /* calendars */
-    calRoom(d) { const { h, c } = cur(); if (c.room === d.id) return; c.room = d.id; if (c.multi) c.multi = [d.id]; c.base = null; c.t = {}; P.setNights(h, c, []); P.render(); },
+    calRoom(d) { const { h, c } = cur(); if (c.room === d.id && !c.multi) return; c.room = d.id; c.multi = null; c.base = null; c.t = {}; P.setNights(h, c, []); P.render(); },
+    calView(d) { cur().c.view = d.v; P.render(); },
+    step(d) {
+      const i = document.getElementById(d.for); if (!i || i.readOnly) return; const t = i.value.trim(), lo = +d.lo, hi = +d.hi, v = /^\d+$/.test(t) ? Math.min(hi, Math.max(lo, +t + +d.d)) : lo;
+      typed[i.dataset.in](String(v), i.dataset.k); if (i.dataset.in !== 'form' && i.dataset.in !== 'roomForm') check(i.dataset.in);
+    },
+    /* Mixed values become one: it starts from the base allotment or the default release period, the highest when they differ. */
+    setOne(d) { const { h, c } = cur(), a = String(Math.max(...P.targets(h, c).map((r) => r.allot || 0))); c.t[d.k] = true; if (c.base) c.base.a = a; else c.d[d.k] = d.k === 'rel' ? String(h.release) : a; P.render(); focus((c.base ? 'b-' : 'a-') + d.k); },
     calZoom(d) { const { c } = cur(); c.zoom = d.v; P.render(); },
     calMove(d) { const { c } = cur(); if (c.zoom === 'year') c.y += +d.d; else { const p = D.parts(D.iso(c.y, c.m + +d.d, 1)); c.y = p.y; c.m = p.m; } P.render(); },
     openMonth(d) { const { c } = cur(); c.zoom = 'months'; c.m = +d.m; if (c.y === 2028 && c.m > 10) c.m = 10; P.render(); },
@@ -108,18 +117,33 @@
     sellAgain() { const { h, c } = cur(), T = P.targets(h, c), l = c.nights.filter((s) => T.some((r) => P.av(h, r, s).stop)); P.setSales(h, P.targets(h, c), l, false); c.just = null; c.t = {}; P.fill(h, c); P.render(); P.toast(`Selling ${P.plural(l.length, 'night')} again`); },
     availSave() {
       const { h, c } = cur(), p = P.allotPerm(h, c); if (Object.keys(p.out).length) { c.err = p.out; P.render(); focus('a-' + Object.keys(p.out)[0]); return; }
-      const q = P.current(h, c), v = {}; if (c.d.a && q.a.some((x) => x !== +c.d.a)) v.a = +c.d.a; if (c.d.rel && q.rel.some((x) => x !== +c.d.rel)) v.rel = +c.d.rel;
+      const q = P.current(h, c), v = {}; if (c.t.a && c.d.a && q.a.some((x) => x !== +c.d.a)) v.a = +c.d.a; if (c.t.rel && c.d.rel && q.rel.some((x) => x !== +c.d.rel)) v.rel = +c.d.rel;
       if (!Object.keys(v).length) { P.toast('Nothing to save: the values are the same'); return; } const l = P.onSale(h, c); P.saveAvailability(h, P.targets(h, c), l, v); c.t = {}; c.err = {}; P.fill(h, c); P.render(); P.toast(`Saved ${P.plural(l.length, 'night')}`);
     },
     costSave() {
-      const { h, c, r } = cur(), p = P.costPerm(h, c); if (Object.keys(p.out).length) { c.err = p.out; P.render(); focus('c-' + Object.keys(p.out)[0]); return; }
-      const q = P.current(h, c), v = {}; ['room', 'adult', 'child'].forEach((k) => { if (c.d[k] === '' || c.d[k] == null || (k === 'adult' && !P.hasAdult(r)) || (k === 'child' && !P.hasChild(r))) return; const x = P.num(c.d[k]); if (q[k].some((y) => y !== x)) v[k] = x; });
-      if (!Object.keys(v).length) { P.toast('Nothing to save: the costs are the same'); return; } P.saveCosts(h, r, c.nights, v); c.t = {}; c.err = {}; P.fill(h, c); P.render(); P.toast(`Saved ${P.plural(c.nights.length, 'night')}`);
+      const { h, c } = cur(), p = P.costPerm(h, c); if (Object.keys(p.out).length) { c.err = p.out; P.render(); focus('c-' + Object.keys(p.out)[0]); return; }
+      const q = P.current(h, c), v = {}; ['room', 'adult', 'child'].forEach((k) => { if (!c.t[k] || c.d[k] === '' || c.d[k] == null) return; const x = P.num(c.d[k]); if (q[k].some((y) => y !== x)) v[k] = x; });
+      if (!Object.keys(v).length) { P.toast('Nothing to save: the costs are the same'); return; }
+      P.targets(h, c).forEach((r) => { const w = Object.assign({}, v); if (!P.hasAdult(r)) delete w.adult; if (!P.hasChild(r)) delete w.child; if (Object.keys(w).length && (r.cost || w.room != null)) P.saveCosts(h, r, c.nights, w); });
+      c.t = {}; c.err = {}; P.fill(h, c); P.render(); P.toast(`Saved ${P.plural(c.nights.length, 'night')}`);
     },
-    useBase() { const { h, c, r } = cur(), l = c.nights.filter((s) => P.nightCost(r, s).own); P.useBase(h, r, l); c.t = {}; c.err = {}; P.fill(h, c); P.render(); P.toast(`${P.plural(l.length, 'night')} back to the base cost`); },
-    baseEdit() { const { h, c, r } = cur(); if (c.kind !== 'costs') { const x = h.rooms.find((y) => y.id === c.room); P.setNights(h, c, []); c.t = {}; c.err = {}; c.base = { a: x.allot == null ? '' : String(x.allot) }; P.render(); focus('b-a'); return; } const f = (k) => (r.cost ? r.cost[k].toFixed(2) : ''); P.setNights(h, c, []); c.t = {}; c.err = {}; c.base = { room: f('room') }; if (P.hasAdult(r)) c.base.adult = f('adult') || '0.00'; if (P.hasChild(r)) c.base.child = f('child') || '0.00'; P.render(); focus('b-room'); },
-    baseCancel() { const { c } = cur(); c.base = null; c.err = {}; P.render(); },
-    baseSave() { const { h, c, r } = cur(), p = P.basePerm(h, c); if (Object.keys(p.out).length) { c.err = p.out; P.render(); focus('b-' + Object.keys(p.out)[0]); return; } if (c.kind !== 'costs') { const done = P.saveBaseAllot(h, h.rooms.find((x) => x.id === c.room), +c.base.a); c.base = null; c.err = {}; P.render(); P.toast(done ? 'Base allotment saved' : 'Nothing to save: the allotment is the same'); return; } const v = {}; Object.keys(c.base).forEach((k) => (v[k] = P.num(c.base[k]))); const ok = P.saveBase(h, r, v); c.base = null; c.err = {}; P.render(); P.toast(ok ? 'Base cost saved' : 'Nothing to save: the costs are the same'); },
+    useBase() { const { h, c } = cur(), all = new Set(); P.targets(h, c).filter((r) => r.cost).forEach((r) => { const l = c.nights.filter((s) => P.nightCost(r, s).own); if (l.length) P.useBase(h, r, l); l.forEach((s) => all.add(s)); }); c.t = {}; c.err = {}; P.fill(h, c); P.render(); P.toast(`${P.plural(all.size, 'night')} back to the base cost`); },
+    baseEdit() {
+      const { h, c } = cur(), T = P.targets(h, c), costs = c.kind === 'costs', f = (k, d) => { const l = P.baseVals(h, c, k), x = P.common(l); return x != null ? (costs ? x.toFixed(2) : String(x)) : P.mixed(l) ? '' : d; };
+      P.setNights(h, c, []); c.t = {}; c.err = {}; c.base = costs ? { room: f('room', '') } : { a: f('a', '') };
+      if (costs) { if (T.some(P.hasAdult)) c.base.adult = f('adult', '0.00'); if (T.some(P.hasChild)) c.base.child = f('child', '0.00'); }
+      P.render(); focus(costs ? 'b-room' : 'b-a');
+    },
+    baseCancel() { const { c } = cur(); c.base = null; c.t = {}; c.err = {}; P.render(); },
+    baseSave() {
+      const { h, c } = cur(), p = P.basePerm(h, c), costs = c.kind === 'costs', T = P.targets(h, c); if (Object.keys(p.out).length) { c.err = p.out; P.render(); focus('b-' + Object.keys(p.out)[0]); return; }
+      let n = 0; T.forEach((r) => {
+        if (!costs) { if (String(c.base.a).trim() !== '' && P.saveBaseAllot(h, r, +c.base.a)) n++; return; }
+        const v = {}; Object.keys(c.base).forEach((k) => { if (String(c.base[k]).trim() !== '' && P.baseFor(h, c, k).includes(r)) v[k] = P.num(c.base[k]); });
+        if ((r.cost || v.room != null) && Object.keys(v).length && P.saveBase(h, r, v)) n++;
+      });
+      c.base = null; c.t = {}; c.err = {}; P.render(); P.toast(n ? (costs ? 'Base cost saved' : 'Base allotment saved') : `Nothing to save: the ${costs ? 'costs are' : 'allotment is'} the same`);
+    },
 
     /* activity log */
     logView(d) { const f = P.logUi(); f.view = d.v; f.page = 0; P.render(); },
@@ -130,12 +154,10 @@
 
     /* range calendar */
     popOpen(d) {
-      if (d.pop === 'rooms') { S.ui.pop = S.ui.pop && S.ui.pop.id === 'rooms' ? null : { id: 'rooms' }; P.render(); return; }
       if (S.ui.pop && S.ui.pop.id === d.pop) { S.ui.pop = null; P.render(); return; }
       const bar = d.pop === 'bar', v = bar ? [cur().c.range.from, cur().c.range.to] : P.logUi()[d.pop], T = P.TODAY, back = d.pop === 'changed', p = D.parts(v ? v[0] : back ? '2027-01-01' : T), sat = D.add(T, (4 - D.dow(T) + 7) % 7);
       S.ui.pop = { id: d.pop, y: p.y, m: p.m, from: v && v[0], to: v && v[1], min: bar ? D.add(T, 1) : null, up: bar, chips: bar ? null : back ? [['Last 7 days', D.add(T, -6), T], ['Last 30 days', D.add(T, -29), T]] : [['This weekend', sat, D.add(sat, 2)], ['Next 7 nights', T, D.add(T, 6)], ['Next 30 nights', T, D.add(T, 29)]] }; P.render();
     },
-    popRoom(d) { const { h, c } = cur(), on = c.multi.includes(d.id); if (on && c.multi.length === 1) { P.toast('Keep at least one room type'); return; } c.multi = on ? c.multi.filter((x) => x !== d.id) : c.multi.concat(d.id); c.err = {}; P.fill(h, c); P.render(); },
     popMove(d) { const o = S.ui.pop, p = D.parts(D.iso(o.y, o.m + +d.d, 1)); o.y = p.y; o.m = p.m; P.render(); },
     popDay(d) { const o = S.ui.pop; if (!o.from || o.done || (o.from && o.to && !o.half)) { o.from = d.n; o.to = null; o.half = true; o.done = false; } else { o.to = d.n; if (o.to < o.from) [o.from, o.to] = [o.to, o.from]; o.half = false; o.done = true; } P.render(); },
     popChip(d) { const o = S.ui.pop, c = o.chips[d.i], p = D.parts(c[1]); o.from = c[1]; o.to = c[2]; o.half = false; o.done = true; o.y = p.y; o.m = p.m; P.render(); },
@@ -157,15 +179,21 @@
     baseIn(v, k) { const { c } = cur(); c.base[k] = v; if (c.err && c.err[k]) { delete c.err[k]; } P.render(); },
   };
   const chosen = {
+    /* Ticking keeps the chosen nights, so one change can cover several room types. */
+    roomTick(v, t) {
+      const { h, c } = cur(), id = t.dataset.id, l = P.targets(h, c).map((r) => r.id), on = l.includes(id); if (on && l.length === 1) { P.toast('Keep at least one room type'); P.render(); return; }
+      const n = on ? l.filter((x) => x !== id) : l.concat(id); c.multi = n.length > 1 ? n : null; if (!c.multi) c.room = n[0]; c.base = null; c.err = {}; c.t = {}; c.d = {}; c.just = null; P.fill(h, c); P.render();
+    },
     hotelFilter(v) { S.ui.hf = v; P.render(); }, roomFilter(v) { S.ui.rf = v; P.render(); }, logHotel(v) { P.logUi().hotel = v; P.logUi().page = 0; P.render(); }, logUser(v) { P.logUi().user = v; P.logUi().page = 0; P.render(); },
     form(v, t) { const d = S.ui.modal ? S.ui.modal.d : S.ui.form, k = t.dataset.k; d[k] = v; const er = S.ui.modal ? S.ui.modal.err : S.ui.err; if (er) delete er[k]; P.render(); },
   };
   document.addEventListener('input', (ev) => { const t = ev.target, k = t.dataset && t.dataset.in; if (k && typed[k]) typed[k](t.value, t.dataset.k); });
   document.addEventListener('change', (ev) => { const t = ev.target, k = t.dataset && t.dataset.ch; if (k && chosen[k]) chosen[k](t.value, t); });
+  const check = (k) => { const { h, c } = cur(); if (!c || (k === 'baseIn' ? !c.base : !c.nights.length)) return; const p = k === 'baseIn' ? P.basePerm(h, c) : c.kind === 'costs' ? P.costPerm(h, c) : P.allotPerm(h, c); if (JSON.stringify(p.out) !== JSON.stringify(c.err || {})) { c.err = p.out; P.render(); } };
   /* A field turns red as soon as you leave it. */
   document.addEventListener('focusout', (ev) => {
     const t = ev.target, k = t.dataset && t.dataset.in; if ((k !== 'barIn' && k !== 'baseIn') || !document.contains(t)) return;
-    setTimeout(() => { const { h, c } = cur(); if (!c || (document.activeElement && document.activeElement.id === t.id)) return; if (k === 'baseIn' ? !c.base : !c.nights.length) return; const p = k === 'baseIn' ? P.basePerm(h, c) : c.kind === 'costs' ? P.costPerm(h, c) : P.allotPerm(h, c); if (JSON.stringify(p.out) !== JSON.stringify(c.err || {})) { c.err = p.out; P.render(); } }, 160);
+    setTimeout(() => { if (!(document.activeElement && document.activeElement.id === t.id)) check(k); }, 160);
   });
 
   /* ---------- clicks, and dragging across nights ---------- */
@@ -202,10 +230,24 @@
   window.addEventListener('scroll', () => tip(null), { passive: true });
 
   /* ---------- moving between pages ---------- */
+  /* Open, in the log: #/hotels/<hotel>/<tab>/<room type>/<nights> opens the tab with both already chosen. */
+  const arrive = () => {
+    const p = location.hash.replace(/^#\/?/, '').split('/'), r = P.route(); if (p.length < 4 || r.page !== 'hotel') return; const ISO = /^\d{4}-\d{2}-\d{2}$/;
+    if (/costs|availability/.test(r.tab) && r.h.rooms.some((x) => x.id === p[3])) {
+      const c = P.cal(r.h, r.tab); Object.assign(c, { room: p[3], multi: null, base: null, zoom: 'months', view: 'rooms', t: {}, d: {} });
+      const runs = (p[4] || '').split('~').map((x) => x.split('_')).filter((x) => x.length === 2 && x.every((y) => ISO.test(y))), l = runs.reduce((a, [x, y]) => a.concat(D.range(x, y)), []).filter((s) => s > P.TODAY);
+      P.setNights(r.h, c, l, runs.length === 1 && l.length > 2 ? P.newRange(l[0], l[l.length - 1]) : null); if (l.length) { const q = D.parts(l[0]); c.y = q.y; c.m = q.y === 2028 && q.m > 10 ? 10 : q.m; }
+    }
+    history.replaceState(null, '', '#/hotels/' + r.h.id + '/' + r.tab);
+  };
+  arrive();
   let last = location.hash;
   window.addEventListener('hashchange', () => {
     const f = S.ui.form, h = f && P.hotel(f.id);
     if (h && !P.isStaff() && P.formDirty(h) && location.hash !== '#/hotels/' + h.id + '/details') { const to = location.hash; history.replaceState(null, '', last); openModal({ t: 'leave', to }); return; }
+    arrive();
+    /* Availability always opens on Rooms, unless the guide or a comment asked for the other view. */
+    if (location.hash !== last && !S.ui.keepView) Object.values(S.ui.cals || {}).forEach((c) => (c.view = 'rooms')); S.ui.keepView = false;
     if (location.hash !== last) { S.ui.form = null; S.ui.err = {}; S.ui.pop = null; S.ui.sug = false; } last = location.hash; P.render();
   });
   window.addEventListener('storage', () => { P.load(); P.render(); });
